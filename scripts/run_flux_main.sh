@@ -9,7 +9,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-export HF_HOME="${HF_HOME:-./cache}"
+# Models and the `hf auth login` token come from the Hugging Face cache; set HF_HOME to relocate it.
 export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0}"
 
 python scripts/benchmark_flux.py \

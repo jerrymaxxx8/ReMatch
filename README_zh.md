@@ -321,6 +321,9 @@ pip install -e .
 - `environment-full.yml` 和 `requirements-full.txt` 是实验环境的完整快照。
 - 补丁中的 forward 代码对应 **Diffusers 0.35**，因此 `pyproject.toml` 固定了 `diffusers>=0.35,<0.36`。
 
+> [!IMPORTANT]
+> FLUX.1-dev 在 Hugging Face 上是受限模型：请先在[模型页面](https://huggingface.co/black-forest-labs/FLUX.1-dev)同意许可协议，再运行一次 `hf auth login` 登录。
+
 ## 快速开始
 
 **FLUX.1-dev**（论文主设置）：
@@ -423,15 +426,28 @@ restored = rematch.unmerge_tokens(merged, labels)           # [1, 4096, 64]
 
 `scripts/benchmark_flux.py` 为 COCO val2017 的每张图取最长的一条描述作为提示词，按图像 id 排序。随后生成图像，并把结果写入 `metrics.json`，内容包括单张延迟、显存峰值，以及可选的 FID（用 [clean-fid](https://github.com/GaParmar/clean-fid) 计算）。
 
+**1. 下载 COCO val2017**（约 1 GB）：
+
 ```bash
+mkdir -p coco && cd coco
+wget http://images.cocodataset.org/annotations/annotations_trainval2017.zip
+wget http://images.cocodataset.org/zips/val2017.zip
+unzip -q annotations_trainval2017.zip    # -> annotations/captions_val2017.json
+unzip -q val2017.zip                     # -> val2017/（5,000 张图，作为 FID 参考集）
+cd ..
+```
+
+**2. 运行基准测试。** 脚本只从本地的 Hugging Face 缓存读取 FLUX.1-dev，默认不会自动下载。如果模型还没缓存过（例如还没跑过快速开始），第一次运行时需要加 `--allow-download`。
+
+```bash
+# 快速冒烟测试；模型未缓存时，--allow-download 会自动下载 FLUX.1-dev
+NUM_SAMPLES=20 bash scripts/run_flux_main.sh --allow-download
+
 # ReMatch（r = 0.4，M = 2，k = 4），并计算相对 COCO val2017 的 FID
 bash scripts/run_flux_main.sh --fid-reference coco/val2017
 
 # 未加速的基线
 OUTPUT_DIR=outputs/flux_baseline bash scripts/run_flux_main.sh --disable-rematch --fid-reference coco/val2017
-
-# 快速冒烟测试
-NUM_SAMPLES=20 bash scripts/run_flux_main.sh
 ```
 
 <details>
@@ -446,7 +462,7 @@ NUM_SAMPLES=20 bash scripts/run_flux_main.sh
 | `STEPS` / `GUIDANCE_SCALE` | `20` / `3.5` | 采样步数 / guidance scale |
 | `RATIO` / `PASSES` / `INTERVAL` | `0.4` / `2` / `4` | r / M / k |
 | `SEED` | `42` | 基础种子，第 *i* 张图使用 `SEED + i` |
-| `HF_HOME` / `CUDA_VISIBLE_DEVICES` | `./cache` / `0` | 模型缓存目录 / GPU 编号 |
+| `HF_HOME` / `CUDA_VISIBLE_DEVICES` | Hugging Face 默认目录 / `0` | 模型缓存与登录凭证目录 / GPU 编号 |
 
 其余参数会原样传给 `benchmark_flux.py`，例如 `--no-inertia`、`--dtype fp16`、`--allow-download`（允许 Diffusers 下载模型）、`--show-progress`。完整列表见 `python scripts/benchmark_flux.py -h`。
 </details>

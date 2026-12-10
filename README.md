@@ -319,6 +319,9 @@ pip install -e .
 - `environment-full.yml` and `requirements-full.txt` are a complete snapshot of the experiment environment.
 - The patched blocks follow the forward code of **Diffusers 0.35**, so `pyproject.toml` pins `diffusers>=0.35,<0.36`.
 
+> [!IMPORTANT]
+> FLUX.1-dev is a gated model on Hugging Face. Accept its license on the [model page](https://huggingface.co/black-forest-labs/FLUX.1-dev), then log in once with `hf auth login`.
+
 ## Quick Start
 
 **FLUX.1-dev**, the main setting of the paper:
@@ -419,15 +422,28 @@ This repository is a clean rewrite of the method. Compared with the first resear
 
 `scripts/benchmark_flux.py` builds one prompt per COCO val2017 image: the image's longest caption, in image-id order. It then generates images and writes `metrics.json`, which contains the per-image latency, the peak GPU memory and, optionally, the FID computed with [clean-fid](https://github.com/GaParmar/clean-fid).
 
+**1. Download COCO val2017** (about 1 GB):
+
 ```bash
+mkdir -p coco && cd coco
+wget http://images.cocodataset.org/annotations/annotations_trainval2017.zip
+wget http://images.cocodataset.org/zips/val2017.zip
+unzip -q annotations_trainval2017.zip    # -> annotations/captions_val2017.json
+unzip -q val2017.zip                     # -> val2017/ (5,000 images, the FID reference)
+cd ..
+```
+
+**2. Run the benchmark.** The script only loads FLUX.1-dev from the local Hugging Face cache and downloads nothing unless asked. If the model is not cached yet (for example, by running the Quick Start), add `--allow-download` on the first run.
+
+```bash
+# Quick smoke test; --allow-download fetches FLUX.1-dev if it is not cached yet
+NUM_SAMPLES=20 bash scripts/run_flux_main.sh --allow-download
+
 # ReMatch (r = 0.4, M = 2, k = 4) with FID against COCO val2017
 bash scripts/run_flux_main.sh --fid-reference coco/val2017
 
 # Unaccelerated baseline
 OUTPUT_DIR=outputs/flux_baseline bash scripts/run_flux_main.sh --disable-rematch --fid-reference coco/val2017
-
-# Quick smoke test
-NUM_SAMPLES=20 bash scripts/run_flux_main.sh
 ```
 
 <details>
@@ -442,7 +458,7 @@ NUM_SAMPLES=20 bash scripts/run_flux_main.sh
 | `STEPS` / `GUIDANCE_SCALE` | `20` / `3.5` | Sampling steps / guidance scale |
 | `RATIO` / `PASSES` / `INTERVAL` | `0.4` / `2` / `4` | r / M / k |
 | `SEED` | `42` | Base seed. Image *i* uses `SEED + i`. |
-| `HF_HOME` / `CUDA_VISIBLE_DEVICES` | `./cache` / `0` | Model cache / GPU |
+| `HF_HOME` / `CUDA_VISIBLE_DEVICES` | Hugging Face default / `0` | Model cache and login token / GPU |
 
 Further flags are passed through to `benchmark_flux.py`, for example `--no-inertia`, `--dtype fp16`, `--allow-download` (let Diffusers download the model) or `--show-progress`. Run `python scripts/benchmark_flux.py -h` for the full list.
 </details>
