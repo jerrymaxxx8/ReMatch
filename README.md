@@ -48,7 +48,7 @@ Overview of ReMatch. At keyframe blocks, two independent bipartite partitions ar
 
 ## News
 
-- **[2026/12]** Code released: a clean, rewritten `rematch` package with FLUX.1-dev and Stable Diffusion v1.5 support, plus the FLUX benchmark script.
+- **[2026/12]** Code released: the `rematch` package for FLUX.1-dev and Stable Diffusion v1.5, plus the FLUX benchmark script.
 - **[2026/08]** ReMatch is published at **KDD 2026** (Jeju Island, Republic of Korea).
 
 ## Highlights
@@ -142,9 +142,9 @@ ReMatch therefore spends its compute on reducing γ (relaxed matching) and toler
 
 | Symbol | Meaning | `apply_patch` argument (default) |
 | :-: | :-- | :-- |
-| r | fraction of tokens removed at a merge site | `ratio` (0.4) |
-| M | number of relaxed matching passes | `passes` (2) |
-| k | number of blocks sharing one merge topology | `interval` (4) |
+| r | fraction of tokens removed at a merge site | `ratio` (0.4 in the paper's main setting) |
+| M | number of relaxed matching passes | `merge_time` (2) |
+| k | number of blocks sharing one merge topology | `cache_time` (4) |
 
 ---
 
@@ -319,7 +319,7 @@ pip install -e .
 `pip install -r requirements.txt && pip install -e .` works as well.
 
 - `environment-full.yml` and `requirements-full.txt` are a complete snapshot of the experiment environment.
-- The patched blocks follow the forward code of **Diffusers 0.35**, so `pyproject.toml` pins `diffusers>=0.35,<0.36`.
+- The patched blocks follow the forward code of **Diffusers 0.35.2**. The provided environment matches the one used in the paper.
 
 > [!IMPORTANT]
 > FLUX.1-dev is a gated model on Hugging Face. Accept its license on the [model page](https://huggingface.co/black-forest-labs/FLUX.1-dev), then log in once with `hf auth login`.
@@ -334,7 +334,7 @@ from diffusers import FluxPipeline
 import rematch
 
 pipe = FluxPipeline.from_pretrained("black-forest-labs/FLUX.1-dev", torch_dtype=torch.bfloat16).to("cuda")
-rematch.apply_patch(pipe, ratio=0.4)          # M = 2 passes, k = 4 by default
+rematch.apply_patch(pipe, ratio=0.4, merge_time=2, cache_time=4)   # r, M, k
 
 image = pipe("A high-quality photo of a corgi wearing sunglasses on a beach.",
              height=1024, width=1024, num_inference_steps=20, guidance_scale=3.5).images[0]
@@ -356,44 +356,30 @@ rematch.apply_patch(pipe, ratio=0.4)
 image = pipe("A photo of a golden retriever sitting on green grass, sunny day.").images[0]
 ```
 
-Runnable versions are in [`examples/`](examples).
+A runnable version of the FLUX example is in [`examples/flux_minimal.py`](examples/flux_minimal.py).
 
 ## API
 
-### `rematch.apply_patch(pipe, ratio=0.4, passes=2, interval=4, **options)`
+### `rematch.apply_patch(model, ratio=0.5, ...)`
 
 Patches a Diffusers pipeline in place and returns it.
 
 | Argument | Default | Description |
 | :-- | :-: | :-- |
-| `ratio` | `0.4` | Reduction ratio r: the fraction of tokens removed at each merge site. Must be at most 1 − 2⁻ᴹ (0.75 for M = 2). |
-| `passes` | `2` | Relaxed matching passes M. `1` is plain single-pass bipartite matching. |
-| `interval` | `4` | Structural inertia interval k: the number of merge sites that share one topology. |
-| `use_inertia` | `True` | Reuse topologies between keyframes. `False` recomputes the topology at every site. |
+| `ratio` | `0.5` | Reduction ratio r: the fraction of tokens removed at each merge site. The paper's main FLUX setting is `0.4`. Each pass removes at most half of its tokens, so with `merge_time=2` values above 0.75 have no further effect. |
+| `merge_time` | `2` | Relaxed matching passes M. `1` is plain single-pass bipartite matching. |
+| `cache_time` | `4` | Structural inertia interval k: the number of merge sites that share one topology. |
+| `use_cache` | `True` | Reuse topologies between keyframes. `False` recomputes the topology at every merge site. |
 | `use_rand` | `True` | Random partitions. `False` uses a fixed even/odd split. |
 | `merge_attn` | `True` | Merge tokens around self-attention. On FLUX this covers the whole single-stream block. |
 | `merge_mlp` | `False` | U-Net only: also merge around the feed-forward network. |
 | `max_downsample` | `1` | U-Net only: merge only in layers downsampled at most this much (1 = highest resolution). |
-| `layer_ratios` | `None` | Optional per-block ratios, one per patched block in model order. |
-| `mlp_layer_ratios` | `None` | Optional per-block ratios for `merge_mlp`. |
-| `flux_skip_last` | `8` | FLUX only: the last single-stream blocks that keep every token when `layer_ratios` is not given. |
+| `rlist_attn` | `None` | Optional per-block ratios, one per patched block in model order. FLUX default: `[ratio] * 30 + [0] * 8`. |
+| `rlist_mlp` | `None` | Optional per-block ratios for `merge_mlp`. |
 
-### `rematch.remove_patch(pipe)`
+### `rematch.remove_patch(model)`
 
-Restores the original classes and removes all hooks. Calling it on an unpatched pipeline does nothing.
-
-### Low-level building blocks
-
-```python
-import torch, rematch
-
-x = torch.randn(1, 4096, 64)                                # [batch, tokens, channels]
-labels, k = rematch.relaxed_cluster_map(x, ratio=0.4, passes=2)
-merged = rematch.merge_tokens(x, labels, k)                 # [1, 2458, 64]
-restored = rematch.unmerge_tokens(merged, labels)           # [1, 4096, 64]
-```
-
-`labels` is a cluster map of shape `[B, N]`: token *i* belongs to cluster `labels[:, i]`. Merging takes the mean over each cluster, and unmerging copies each cluster's value back to its members.
+Restores the original pipeline and block classes and removes the hooks.
 
 ## How ReMatch is applied
 
@@ -403,22 +389,15 @@ restored = rematch.unmerge_tokens(merged, labels)           # [1, 4096, 64]
   - Only image tokens are merged. The text tokens pass through unchanged.
   - The rotary position embeddings are merged with the same cluster map, so every merged token keeps a consistent position.
   - Attention and the MLP branch both run on the shortened sequence. Tokens are unmerged after the output projection, so the residual stream always keeps every token.
-  - FLUX runs with batch size 1 per call, because the rotary embedding is shared across the batch.
+  - Use batch size 1 on FLUX: the rotary embedding is shared across the batch, while each sample gets its own merge topology.
 - **Stable Diffusion v1.5.**
   - ReMatch patches `BasicTransformerBlock` and merges around self-attention (`attn1`) in the highest-resolution layers only (`max_downsample=1`).
   - Cross-attention always sees every token.
 - **Keyframe schedule.**
-  - A counter over merge sites triggers a new topology once `interval` sites have reused the cached one. The counter is reset at the start of every pipeline call.
+  - A counter over merge sites triggers a new topology once `cache_time` sites have reused the cached one. The counter is reset at the start of every pipeline call.
   - On FLUX.1-dev, every denoising step starts with a keyframe (merged blocks 0, 4, …, 28).
   - On the U-Net there are only a few merge sites per step, so a cached topology can carry over to the next denoising step.
 - **Randomness.** Partitions are drawn from ReMatch's own generator, forked from PyTorch's global RNG state the first time it merges. Call `torch.manual_seed(...)` and then `apply_patch` to make the partitions repeatable.
-
-This repository is a clean rewrite of the method. Compared with the first research release:
-
-- The analytic cluster count avoids a GPU sync at every merge.
-- Ratios above the reachable maximum raise an error instead of being silently capped.
-- Unsupported pipelines, such as SD3, are rejected with a clear message instead of being left unpatched.
-- Very small token counts no longer crash the matcher.
 
 ## Reproducing the FLUX benchmark
 
@@ -435,10 +414,10 @@ unzip -q val2017.zip                     # -> val2017/ (5,000 images, the FID re
 cd ..
 ```
 
-**2. Run the benchmark.** The script only loads FLUX.1-dev from the local Hugging Face cache and downloads nothing unless asked. If the model is not cached yet (for example, by running the Quick Start), add `--allow-download` on the first run.
+**2. Run the benchmark** from the repository root. The script keeps models in `HF_HOME` (`./cache` by default) and downloads nothing unless asked. On the first run, log in for this cache with `HF_HOME=./cache hf auth login` and add `--allow-download`.
 
 ```bash
-# Quick smoke test; --allow-download fetches FLUX.1-dev if it is not cached yet
+# Quick smoke test; the first run downloads FLUX.1-dev into ./cache
 NUM_SAMPLES=20 bash scripts/run_flux_main.sh --allow-download
 
 # ReMatch (r = 0.4, M = 2, k = 4) with FID against COCO val2017
@@ -454,15 +433,15 @@ OUTPUT_DIR=outputs/flux_baseline bash scripts/run_flux_main.sh --disable-rematch
 | Variable | Default | Meaning |
 | :-- | :-- | :-- |
 | `MODEL_NAME` | `black-forest-labs/FLUX.1-dev` | Model id or local path |
-| `CAPTION_JSON` | `coco/annotations/captions_val2017.json` | COCO caption file |
-| `OUTPUT_DIR` | `outputs/flux_rematch` | Images and `metrics.json` |
-| `NUM_SAMPLES` | `5000` | Number of prompts |
+| `CAPTION_JSON` | `./coco/annotations/captions_val2017.json` | COCO caption file |
+| `OUTPUT_DIR` | `outputs/flux_main_rematch` | Images and `metrics.json` |
+| `NUM_SAMPLES` / `BATCH_SIZE` | `5000` / `1` | Number of prompts / batch size |
 | `STEPS` / `GUIDANCE_SCALE` | `20` / `3.5` | Sampling steps / guidance scale |
-| `RATIO` / `PASSES` / `INTERVAL` | `0.4` / `2` / `4` | r / M / k |
+| `RATIO` / `MERGE_TIME` / `CACHE_TIME` | `0.4` / `2` / `4` | r / M / k |
 | `SEED` | `42` | Base seed. Image *i* uses `SEED + i`. |
-| `HF_HOME` / `CUDA_VISIBLE_DEVICES` | Hugging Face default / `0` | Model cache and login token / GPU |
+| `HF_HOME` / `CUDA_VISIBLE_DEVICES` | `./cache` / `0` | Model cache and login token / GPU |
 
-Further flags are passed through to `benchmark_flux.py`, for example `--no-inertia`, `--dtype fp16`, `--allow-download` (let Diffusers download the model) or `--show-progress`. Run `python scripts/benchmark_flux.py -h` for the full list.
+Further flags are passed through to `benchmark_flux.py`, for example `--dtype fp16`, `--allow-download` (let Diffusers download the model) or `--show-progress`. Run `python scripts/benchmark_flux.py -h` for the full list.
 </details>
 
 **Notes on reproduction.**
@@ -475,17 +454,13 @@ Further flags are passed through to `benchmark_flux.py`, for example `--no-inert
 ```
 ReMatch
 ├── rematch/
-│   ├── matching.py        # relaxed bipartite matching -> cluster map (Sec. 4.1)
-│   ├── merging.py         # merge / unmerge with a cluster map
-│   ├── inertia.py         # keyframe schedule and topology cache (Sec. 4.2)
-│   ├── patch/
-│   │   ├── __init__.py    # apply_patch / remove_patch
-│   │   ├── flux.py        # FLUX single-stream block
-│   │   └── unet.py        # U-Net BasicTransformerBlock
+│   ├── merge.py           # bipartite matching -> cluster map
+│   ├── patch.py           # relaxed matching, structural inertia, patched blocks, apply_patch / remove_patch
 │   └── utils.py
-├── examples/              # flux_minimal.py, sd15_minimal.py
+├── examples/              # flux_minimal.py
 ├── scripts/               # benchmark_flux.py, run_flux_main.sh
-├── assets/                # figures for this page
+├── assets/                # figures for this README
+├── docs/                  # project page (GitHub Pages)
 ├── environment.yml / requirements.txt            # minimal environment
 └── environment-full.yml / requirements-full.txt  # full experiment snapshot
 ```
@@ -519,7 +494,7 @@ Only the patched blocks run on fewer tokens. The double-stream blocks, the last 
 <details>
 <summary><b>How should I choose the ratio?</b></summary>
 
-With M = 2, r must be at most 0.75. The paper uses r = 0.40 / 0.60 / 0.74 on FLUX.1-dev at 1024², and 0.3 / 0.5 / 0.7 from 2K to 3K. Higher ratios are faster, and quality degrades gradually (Figure 3).
+With M = 2, at most 75% of the tokens can be removed, and larger values have no further effect. The paper uses r = 0.40 / 0.60 / 0.74 on FLUX.1-dev at 1024², and 0.3 / 0.5 / 0.7 from 2K to 3K. Higher ratios are faster, and quality degrades gradually (Figure 3).
 </details>
 
 <details>
@@ -533,7 +508,7 @@ Yes. They reduce cost in different ways: fewer tokens versus sparser attention. 
 
 - U-Net pipelines built on `BasicTransformerBlock` are supported. The paper evaluates SDv1.5.
 - FLUX pipelines are supported through their single-stream blocks.
-- Pipelines with other transformer blocks, such as SD3, are rejected with an error instead of being silently left unpatched.
+- Pipelines built on other transformer blocks, such as SD3, are not accelerated: ReMatch only patches the two block types above.
 </details>
 
 ## Citation
@@ -557,7 +532,7 @@ If you find ReMatch useful, please cite:
 ## License
 
 - The code is released under the [MIT License](LICENSE).
-- `rematch/patch/flux.py` and `rematch/patch/unet.py` adapt forward code from [Diffusers](https://github.com/huggingface/diffusers) (Apache-2.0), as noted in those files.
+- The patched forward functions in `rematch/patch.py` are adapted from [Diffusers](https://github.com/huggingface/diffusers) (Apache-2.0), and the patching utilities follow [ToMeSD](https://github.com/dbolya/tomesd) (MIT).
 - The figures and tables in `assets/` are reproduced from the paper, which is published under CC BY 4.0. `assets/overview.png` is from the KDD 2026 poster.
 
 ## Acknowledgements

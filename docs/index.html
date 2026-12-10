@@ -396,7 +396,8 @@ import rematch
 pipe = FluxPipeline.from_pretrained(
     "black-forest-labs/FLUX.1-dev",
     torch_dtype=torch.bfloat16).to("cuda")
-rematch.apply_patch(pipe, ratio=0.4)  <span class="cm"># M = 2, k = 4</span>
+rematch.apply_patch(pipe, ratio=0.4,
+                    merge_time=2, cache_time=4)  <span class="cm"># r, M, k</span>
 
 image = pipe("A corgi wearing sunglasses on a beach.",
              height=1024, width=1024,

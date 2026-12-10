@@ -50,7 +50,7 @@ ReMatch 方法总览。在关键帧块上，级联两次相互独立的二分划
 
 ## 动态
 
-- **[2026/12]** 代码发布：重写后的 `rematch` 包，支持 FLUX.1-dev 与 Stable Diffusion v1.5，并附带 FLUX 基准测试脚本。
+- **[2026/12]** 代码发布：`rematch` 包，支持 FLUX.1-dev 与 Stable Diffusion v1.5，并附带 FLUX 基准测试脚本。
 - **[2026/08]** ReMatch 发表于 **KDD 2026**（韩国济州岛）。
 
 ## 亮点
@@ -144,9 +144,9 @@ ReMatch 保留了二分匹配的速度优势，但换了一种分配算力的方
 
 | 符号 | 含义 | `apply_patch` 参数（默认值） |
 | :-: | :-- | :-- |
-| r | 每个合并位置移除的 token 比例 | `ratio`（0.4） |
-| M | 松弛匹配的轮数 | `passes`（2） |
-| k | 共享同一份合并拓扑的块数 | `interval`（4） |
+| r | 每个合并位置移除的 token 比例 | `ratio`（论文主设置为 0.4） |
+| M | 松弛匹配的轮数 | `merge_time`（2） |
+| k | 共享同一份合并拓扑的块数 | `cache_time`（4） |
 
 ---
 
@@ -321,7 +321,7 @@ pip install -e .
 也可以使用 `pip install -r requirements.txt && pip install -e .`。
 
 - `environment-full.yml` 和 `requirements-full.txt` 是实验环境的完整快照。
-- 补丁中的 forward 代码对应 **Diffusers 0.35**，因此 `pyproject.toml` 固定了 `diffusers>=0.35,<0.36`。
+- 补丁中的 forward 代码对应 **Diffusers 0.35.2**，提供的环境文件与论文实验所用环境一致。
 
 > [!IMPORTANT]
 > FLUX.1-dev 在 Hugging Face 上是受限模型：请先在[模型页面](https://huggingface.co/black-forest-labs/FLUX.1-dev)同意许可协议，再运行一次 `hf auth login` 登录。
@@ -336,7 +336,7 @@ from diffusers import FluxPipeline
 import rematch
 
 pipe = FluxPipeline.from_pretrained("black-forest-labs/FLUX.1-dev", torch_dtype=torch.bfloat16).to("cuda")
-rematch.apply_patch(pipe, ratio=0.4)          # 默认 M = 2 轮，k = 4
+rematch.apply_patch(pipe, ratio=0.4, merge_time=2, cache_time=4)   # r、M、k
 
 image = pipe("A high-quality photo of a corgi wearing sunglasses on a beach.",
              height=1024, width=1024, num_inference_steps=20, guidance_scale=3.5).images[0]
@@ -358,44 +358,30 @@ rematch.apply_patch(pipe, ratio=0.4)
 image = pipe("A photo of a golden retriever sitting on green grass, sunny day.").images[0]
 ```
 
-可直接运行的版本见 [`examples/`](examples)。
+FLUX 示例的可运行版本见 [`examples/flux_minimal.py`](examples/flux_minimal.py)。
 
 ## API
 
-### `rematch.apply_patch(pipe, ratio=0.4, passes=2, interval=4, **options)`
+### `rematch.apply_patch(model, ratio=0.5, ...)`
 
 原地修改 Diffusers 管线，并返回该管线。
 
 | 参数 | 默认值 | 说明 |
 | :-- | :-: | :-- |
-| `ratio` | `0.4` | 削减比例 r，即每个合并位置移除的 token 比例，不能超过 1 − 2⁻ᴹ（M = 2 时为 0.75） |
-| `passes` | `2` | 松弛匹配轮数 M；`1` 即普通的单次二分匹配 |
-| `interval` | `4` | 结构惯性间隔 k，即共享同一份拓扑的合并位置数 |
-| `use_inertia` | `True` | 在关键帧之间复用拓扑；设为 `False` 则每个位置都重算 |
+| `ratio` | `0.5` | 削减比例 r，即每个合并位置移除的 token 比例；论文 FLUX 主设置为 `0.4`。每轮最多移除一半 token，所以 `merge_time=2` 时超过 0.75 的部分不再起作用 |
+| `merge_time` | `2` | 松弛匹配轮数 M；`1` 即普通的单次二分匹配 |
+| `cache_time` | `4` | 结构惯性间隔 k，即共享同一份拓扑的合并位置数 |
+| `use_cache` | `True` | 在关键帧之间复用拓扑；设为 `False` 则每个合并位置都重算 |
 | `use_rand` | `True` | 使用随机划分；设为 `False` 则使用固定的奇偶划分 |
 | `merge_attn` | `True` | 在自注意力前后合并 token；在 FLUX 上覆盖整个单流块 |
 | `merge_mlp` | `False` | 仅 U-Net：额外在前馈网络前后合并 |
 | `max_downsample` | `1` | 仅 U-Net：只在下采样倍数不超过该值的层合并（1 = 最高分辨率层） |
-| `layer_ratios` | `None` | 可选的逐块比例，按模型顺序为每个被修改的块各给一个值 |
-| `mlp_layer_ratios` | `None` | 可选的 `merge_mlp` 逐块比例 |
-| `flux_skip_last` | `8` | 仅 FLUX：未给出 `layer_ratios` 时，最后这么多个单流块保留全部 token |
+| `rlist_attn` | `None` | 可选的逐块比例，按模型顺序为每个被修改的块各给一个值；FLUX 默认 `[ratio] * 30 + [0] * 8` |
+| `rlist_mlp` | `None` | 可选的 `merge_mlp` 逐块比例 |
 
-### `rematch.remove_patch(pipe)`
+### `rematch.remove_patch(model)`
 
-还原原始类并移除所有 hook。对未修改的管线调用时不做任何事。
-
-### 底层组件
-
-```python
-import torch, rematch
-
-x = torch.randn(1, 4096, 64)                                # [batch, tokens, channels]
-labels, k = rematch.relaxed_cluster_map(x, ratio=0.4, passes=2)
-merged = rematch.merge_tokens(x, labels, k)                 # [1, 2458, 64]
-restored = rematch.unmerge_tokens(merged, labels)           # [1, 4096, 64]
-```
-
-`labels` 是形状为 `[B, N]` 的簇映射：token *i* 属于第 `labels[:, i]` 个簇。合并时对每个簇取均值，还原时把簇的值复制回它的每个成员。
+还原原始的管线类和块类，并移除 hook。
 
 ## 实现说明
 
@@ -405,24 +391,17 @@ restored = rematch.unmerge_tokens(merged, labels)           # [1, 4096, 64]
   - 只合并图像 token，文本 token 原样通过。
   - 旋转位置编码（RoPE）用同一张簇映射合并，保证每个合并后的 token 位置一致。
   - 注意力分支和 MLP 分支都在缩短后的序列上计算。输出投影之后再还原，残差流始终保留全部 token。
-  - 由于 RoPE 在整个 batch 内共享，FLUX 每次调用的 batch size 为 1。
+  - FLUX 请使用 batch size 1：RoPE 在整个 batch 内共享，而每个样本的合并拓扑各不相同。
 - **Stable Diffusion v1.5**
   - 修改 `BasicTransformerBlock`，只在最高分辨率层（`max_downsample=1`）的自注意力（`attn1`）前后合并。
   - 交叉注意力始终看到全部 token。
 - **关键帧调度**
-  - 用一个计数器统计合并位置：缓存拓扑被复用满 `interval` 次后重新计算。每次调用管线时计数器都会重置。
+  - 用一个计数器统计合并位置：缓存拓扑被复用满 `cache_time` 次后重新计算。每次调用管线时计数器都会重置。
   - 在 FLUX.1-dev 上，每个去噪步都从关键帧开始（第 0、4、…、28 个合并块）。
   - U-Net 每步只有少数几个合并位置，所以缓存的拓扑可能延续到下一个去噪步。
 - **随机性**
   - 划分使用 ReMatch 自己的生成器，它在第一次合并时从 PyTorch 全局随机状态派生。
   - 若要让划分可复现，先调用 `torch.manual_seed(...)`，再调用 `apply_patch`。
-
-本仓库是对该方法的整洁重写。与最初的研究版代码相比：
-
-- 簇数改为解析计算，去掉了每次合并时的 GPU 同步。
-- 比例超过可达上限时直接报错，不再静默截断。
-- 对 SD3 等不支持的管线给出明确报错，不再静默不生效。
-- token 数很少时不再导致匹配崩溃。
 
 ## 复现 FLUX 基准测试
 
@@ -439,10 +418,10 @@ unzip -q val2017.zip                     # -> val2017/（5,000 张图，作为 F
 cd ..
 ```
 
-**2. 运行基准测试。** 脚本只从本地的 Hugging Face 缓存读取 FLUX.1-dev，默认不会自动下载。如果模型还没缓存过（例如还没跑过快速开始），第一次运行时需要加 `--allow-download`。
+**2. 运行基准测试**（请在仓库根目录下运行）。脚本把模型缓存在 `HF_HOME`（默认 `./cache`），默认不会自动下载。第一次运行前，先用 `HF_HOME=./cache hf auth login` 为这个缓存目录登录，运行时再加 `--allow-download`。
 
 ```bash
-# 快速冒烟测试；模型未缓存时，--allow-download 会自动下载 FLUX.1-dev
+# 快速冒烟测试；第一次运行会把 FLUX.1-dev 下载到 ./cache
 NUM_SAMPLES=20 bash scripts/run_flux_main.sh --allow-download
 
 # ReMatch（r = 0.4，M = 2，k = 4），并计算相对 COCO val2017 的 FID
@@ -458,15 +437,15 @@ OUTPUT_DIR=outputs/flux_baseline bash scripts/run_flux_main.sh --disable-rematch
 | 变量 | 默认值 | 含义 |
 | :-- | :-- | :-- |
 | `MODEL_NAME` | `black-forest-labs/FLUX.1-dev` | 模型 id 或本地路径 |
-| `CAPTION_JSON` | `coco/annotations/captions_val2017.json` | COCO 描述文件 |
-| `OUTPUT_DIR` | `outputs/flux_rematch` | 图像与 `metrics.json` 的输出目录 |
-| `NUM_SAMPLES` | `5000` | 提示词数量 |
+| `CAPTION_JSON` | `./coco/annotations/captions_val2017.json` | COCO 描述文件 |
+| `OUTPUT_DIR` | `outputs/flux_main_rematch` | 图像与 `metrics.json` 的输出目录 |
+| `NUM_SAMPLES` / `BATCH_SIZE` | `5000` / `1` | 提示词数量 / batch size |
 | `STEPS` / `GUIDANCE_SCALE` | `20` / `3.5` | 采样步数 / guidance scale |
-| `RATIO` / `PASSES` / `INTERVAL` | `0.4` / `2` / `4` | r / M / k |
+| `RATIO` / `MERGE_TIME` / `CACHE_TIME` | `0.4` / `2` / `4` | r / M / k |
 | `SEED` | `42` | 基础种子，第 *i* 张图使用 `SEED + i` |
-| `HF_HOME` / `CUDA_VISIBLE_DEVICES` | Hugging Face 默认目录 / `0` | 模型缓存与登录凭证目录 / GPU 编号 |
+| `HF_HOME` / `CUDA_VISIBLE_DEVICES` | `./cache` / `0` | 模型缓存与登录凭证目录 / GPU 编号 |
 
-其余参数会原样传给 `benchmark_flux.py`，例如 `--no-inertia`、`--dtype fp16`、`--allow-download`（允许 Diffusers 下载模型）、`--show-progress`。完整列表见 `python scripts/benchmark_flux.py -h`。
+其余参数会原样传给 `benchmark_flux.py`，例如 `--dtype fp16`、`--allow-download`（允许 Diffusers 下载模型）、`--show-progress`。完整列表见 `python scripts/benchmark_flux.py -h`。
 </details>
 
 **复现说明：**
@@ -479,17 +458,13 @@ OUTPUT_DIR=outputs/flux_baseline bash scripts/run_flux_main.sh --disable-rematch
 ```
 ReMatch
 ├── rematch/
-│   ├── matching.py        # 松弛二分匹配 -> 簇映射（4.1 节）
-│   ├── merging.py         # 基于簇映射的合并 / 还原
-│   ├── inertia.py         # 关键帧调度与拓扑缓存（4.2 节）
-│   ├── patch/
-│   │   ├── __init__.py    # apply_patch / remove_patch
-│   │   ├── flux.py        # FLUX 单流块
-│   │   └── unet.py        # U-Net BasicTransformerBlock
+│   ├── merge.py           # 二分匹配 -> 簇映射
+│   ├── patch.py           # 松弛匹配、结构惯性、修改后的块、apply_patch / remove_patch
 │   └── utils.py
-├── examples/              # flux_minimal.py、sd15_minimal.py
+├── examples/              # flux_minimal.py
 ├── scripts/               # benchmark_flux.py、run_flux_main.sh
-├── assets/                # 本页使用的图片
+├── assets/                # README 使用的图片
+├── docs/                  # 项目主页（GitHub Pages）
 ├── environment.yml / requirements.txt            # 最小环境
 └── environment-full.yml / requirements-full.txt  # 完整实验环境快照
 ```
@@ -523,7 +498,7 @@ ReMatch
 <details>
 <summary><b>比例该怎么选？</b></summary>
 
-M = 2 时 r 不能超过 0.75。论文在 FLUX.1-dev 1024² 下使用 r = 0.40 / 0.60 / 0.74，在 2K–3K 下使用 0.3 / 0.5 / 0.7。比例越高越快，质量会逐渐下降（图 3）。
+M = 2 时最多只能移除 75% 的 token，比例再高也不会有额外效果。论文在 FLUX.1-dev 1024² 下使用 r = 0.40 / 0.60 / 0.74，在 2K–3K 下使用 0.3 / 0.5 / 0.7。比例越高越快，质量会逐渐下降（图 3）。
 </details>
 
 <details>
@@ -537,7 +512,7 @@ M = 2 时 r 不能超过 0.75。论文在 FLUX.1-dev 1024² 下使用 r = 0.40 /
 
 - 基于 `BasicTransformerBlock` 的 U-Net 管线（论文评测的是 SDv1.5）。
 - FLUX 管线，通过其单流块实现。
-- 使用其他 Transformer 块的管线（如 SD3）会直接报错，不会静默地不生效。
+- 基于其他 Transformer 块的管线（如 SD3）不会被加速：ReMatch 只修改上面这两类块。
 </details>
 
 ## 引用
@@ -561,7 +536,7 @@ M = 2 时 r 不能超过 0.75。论文在 FLUX.1-dev 1024² 下使用 r = 0.40 /
 ## 许可证
 
 - 代码以 [MIT License](LICENSE) 发布。
-- `rematch/patch/flux.py` 与 `rematch/patch/unet.py` 改编自 [Diffusers](https://github.com/huggingface/diffusers) 的 forward 代码（Apache-2.0），文件内已注明。
+- `rematch/patch.py` 中修改后的 forward 函数改编自 [Diffusers](https://github.com/huggingface/diffusers)（Apache-2.0），补丁工具部分参考了 [ToMeSD](https://github.com/dbolya/tomesd)（MIT）。
 - `assets/` 中的图表取自论文，论文以 CC BY 4.0 发布。`assets/overview.png` 取自 KDD 2026 海报。
 
 ## 致谢
