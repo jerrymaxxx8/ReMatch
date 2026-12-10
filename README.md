@@ -394,7 +394,7 @@ Restores the original pipeline and block classes and removes the hooks.
   - ReMatch patches `BasicTransformerBlock` and merges around self-attention (`attn1`) in the highest-resolution layers only (`max_downsample=1`).
   - Cross-attention always sees every token.
 - **Keyframe schedule.**
-  - A counter over merge sites triggers a new topology once `cache_time` sites have reused the cached one. The counter is reset at the start of every pipeline call.
+  - Every `cache_time` merge sites share one topology: the keyframe site computes it and the next `cache_time − 1` sites reuse it. The counter is reset at the start of every pipeline call, so each call starts with a keyframe.
   - On FLUX.1-dev, every denoising step starts with a keyframe (merged blocks 0, 4, …, 28).
   - On the U-Net there are only a few merge sites per step, so a cached topology can carry over to the next denoising step.
 - **Randomness.** Partitions are drawn from ReMatch's own generator, forked from PyTorch's global RNG state the first time it merges. Call `torch.manual_seed(...)` and then `apply_patch` to make the partitions repeatable.
