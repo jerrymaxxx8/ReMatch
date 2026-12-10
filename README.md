@@ -518,16 +518,6 @@ Yes. They reduce cost in different ways: fewer tokens versus sparser attention. 
 - Pipelines with other transformer blocks, such as SD3, are rejected with an error instead of being silently left unpatched.
 </details>
 
-## Limitations
-
-- **The overall speed-up is bounded.** Only the patched blocks are accelerated, so the gain depends on how much time they take. At low resolution with SDPA, it shrinks to about 1.1–1.2×.
-- **It is an approximation.** Merged tokens share one update, inertial blocks reuse a topology computed a few blocks earlier, and merged rotary embeddings are averages.
-- **Quality still drops at aggressive ratios.** This is most visible at 3K resolution (Table 4).
-- **Scope of this release.**
-  - FLUX double-stream blocks are not merged, and FLUX runs with batch size 1.
-  - The patched forward code follows Diffusers 0.35.
-  - High-resolution generation relies on DyPE, which is not included here.
-
 ## Citation
 
 If you find ReMatch useful, please cite:
