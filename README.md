@@ -7,6 +7,7 @@
 <p><b>KDD 2026</b> &nbsp;·&nbsp; Jeju Island, Republic of Korea</p>
 
 <p>
+  <a href="https://jerrymaxxx8.github.io/ReMatch/"><img src="https://img.shields.io/badge/Project-Page-0a7d5a?style=flat-square&logo=githubpages&logoColor=white" alt="Project Page"></a>
   <a href="https://crabwq.github.io/pdf/2026%20ReMatch.pdf"><img src="https://img.shields.io/badge/Paper-PDF-b31b1b?style=flat-square&logo=adobeacrobatreader&logoColor=white" alt="Paper"></a>
   <a href="https://doi.org/10.1145/3770855.3817743"><img src="https://img.shields.io/badge/DOI-10.1145%2F3770855.3817743-1f6feb?style=flat-square" alt="DOI"></a>
   <img src="https://img.shields.io/badge/KDD-2026-0b5394?style=flat-square" alt="KDD 2026">
@@ -20,6 +21,7 @@
 </p>
 
 <p>
+  <a href="https://jerrymaxxx8.github.io/ReMatch/"><b>Project Page</b></a> &nbsp;|&nbsp;
   <a href="#method"><b>Method</b></a> &nbsp;|&nbsp;
   <a href="#results"><b>Results</b></a> &nbsp;|&nbsp;
   <a href="#installation"><b>Installation</b></a> &nbsp;|&nbsp;

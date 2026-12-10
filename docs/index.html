@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReMatch: Relaxed Bipartite Matching with Structural Inertia for Efficient Diffusion (KDD 2026)</title>
+  <meta name="description" content="ReMatch is a training-free token merging method for diffusion models. It cascades independent random bipartite partitions and lets nearby transformer blocks share one cached merge topology. KDD 2026.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="ReMatch: Relaxed Bipartite Matching with Structural Inertia for Efficient Diffusion">
+  <meta property="og:description" content="Training-free token merging for diffusion models via relaxed bipartite matching and structural inertia. KDD 2026.">
+  <meta property="og:url" content="https://jerrymaxxx8.github.io/ReMatch/">
+  <meta property="og:image" content="https://jerrymaxxx8.github.io/ReMatch/static/images/overview.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&display=swap">
+  <link rel="stylesheet" href="static/css/style.css">
+</head>
+<body>
+
+<header class="hero">
+  <div class="container">
+    <p class="venue">KDD 2026 &nbsp;·&nbsp; Jeju Island, Republic of Korea</p>
+    <h1 class="title"><span class="accent">Re</span>Match</h1>
+    <p class="subtitle">Relaxed Bipartite Matching with Structural Inertia for Efficient Diffusion</p>
+    <nav class="links" aria-label="Paper and code">
+      <a class="btn" href="https://crabwq.github.io/pdf/2026%20ReMatch.pdf">
+        <svg class="stroke" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
+        Paper
+      </a>
+      <a class="btn" href="https://doi.org/10.1145/3770855.3817743">
+        <svg class="stroke" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        ACM DL
+      </a>
+      <a class="btn" href="https://github.com/jerrymaxxx8/ReMatch">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        Code
+      </a>
+      <a class="btn" href="#bibtex">
+        <svg class="stroke" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5a2 2 0 0 0 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5a2 2 0 0 1 2-2 2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></svg>
+        BibTeX
+      </a>
+      <a class="btn ghost" href="https://github.com/jerrymaxxx8/ReMatch/blob/main/README_zh.md" lang="zh">中文</a>
+    </nav>
+  </div>
+</header>
+
+<section class="teaser">
+  <div class="container wide">
+    <figure>
+      <a href="static/images/overview.png"><img src="static/images/overview.png" width="3486" height="2020" alt="Overview of ReMatch: relaxed bipartite matching at keyframe blocks, topology reuse at the following blocks, and merge and unmerge through a cluster map."></a>
+      <figcaption><b>Overview.</b> At keyframe blocks, ReMatch cascades two independent bipartite partitions and composes them into one merge topology (Key Idea 1). The following blocks reuse this cached topology (Key Idea 2). A compact cluster map merges the image tokens before the block computation and restores the original token layout afterwards. Text tokens are never merged.</figcaption>
+    </figure>
+    <p class="tldr"><b>TL;DR</b> &nbsp;ReMatch shrinks the blind spot of single-pass bipartite token merging with two independent random partitions, and pays for the extra pass by letting nearby transformer blocks share one cached merge topology. No training required.</p>
+  </div>
+</section>
+
+<section class="soft">
+  <div class="container">
+    <div class="stat-grid">
+      <div class="stat">
+        <div class="value">75%</div>
+        <div class="label">Expected candidate recall with two independent partitions, up from 50%</div>
+      </div>
+      <div class="stat">
+        <div class="value">1.218×</div>
+        <div class="label">FLUX.1-dev at 1024², r&nbsp;=&nbsp;0.4, with the best COCO FID among reduction methods</div>
+      </div>
+      <div class="stat">
+        <div class="value">1.572×</div>
+        <div class="label">FLUX.1-dev at 3072², r&nbsp;=&nbsp;0.7, with the highest ImageReward</div>
+      </div>
+      <div class="stat">
+        <div class="value">1.202×</div>
+        <div class="label">SDv1.5 without SDPA, FID 27.29 vs. 27.89 for the original model</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="abstract">
+  <div class="container narrow">
+    <h2>Abstract</h2>
+    <p class="abstract">Bipartite matching has emerged as a highly efficient algorithmic paradigm for accelerating diffusion models, enabling massive sequence reduction with high parallel efficiency. However, we identify a theoretical limitation in this single-pass formulation: it imposes a strict connectivity constraint that forbids merging nodes within the same partition set, mathematically limiting the topological recall of semantic connections to 50%. This limitation manifests as partition noise, degrading the fidelity of dense generative tasks. To resolve this, we propose ReMatch (Relaxed Bipartite Matching), a training-free framework that treats sequence reduction as a constraint relaxation problem. ReMatch fundamentally reallocates the computational budget by synergizing two mechanisms: it employs cascaded, independent random partitions to relax the bipartite constraint and recover lost connections, while simultaneously exploiting the structural inertia of diffusion features to amortize the cost of these high-precision updates. Extensive experiments demonstrate that ReMatch establishes a superior Pareto frontier, effectively solving the under-clustering problem of standard bipartite approaches without incurring additional inference latency.</p>
+  </div>
+</section>
+
+<section id="motivation" class="soft">
+  <div class="container">
+    <h2>The Blind Spot of Bipartite Matching</h2>
+    <p class="lead">Why single-pass token merging misses half of the desirable merges.</p>
+    <div class="split">
+      <div>
+        <p>Token merging (ToMe, ToMeSD) shortens the attention sequence by averaging similar tokens. To keep this a single parallel step, it splits the tokens into a <b>source set S</b> and a <b>destination set D</b>, and lets each source token merge only into a destination token.</p>
+        <p>This split creates a <b>connectivity constraint</b>: two tokens in the same set can never be merged in that pass, however similar they are. Under a uniform random split, a desirable pair lands on opposite sides with probability ¼ + ¼ = ½, so <b>half of all desirable merges are invisible to the matcher</b> in expectation.</p>
+        <p>The paper calls the resulting errors <b>partition noise</b>: coherent regions are separated only because of how the tokens were split. Strided or local-random partitions move these blind spots around, but they do not remove them.</p>
+      </div>
+      <figure class="diagram">
+        <svg viewBox="0 0 420 262" role="img" aria-label="Bipartite matching: edges exist only between the source and destination sets; two tokens in the source set can never be connected.">
+          <text x="95" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Source set S</text>
+          <text x="325" y="24" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Destination set D</text>
+          <g stroke="#b8bcc2" stroke-width="2.5" stroke-linecap="round">
+            <line x1="107" y1="62" x2="313" y2="107"/>
+            <line x1="107" y1="107" x2="313" y2="62"/>
+            <line x1="107" y1="152" x2="313" y2="197"/>
+            <line x1="107" y1="197" x2="313" y2="152"/>
+          </g>
+          <path d="M 85 67 C 34 88, 34 131, 85 147" fill="none" stroke="#d32f2f" stroke-width="2.5" stroke-dasharray="6 5"/>
+          <text x="44" y="114" text-anchor="middle" font-size="22" font-weight="700" fill="#d32f2f">✕</text>
+          <g stroke="#fff" stroke-width="2.5">
+            <circle cx="95" cy="62" r="12" fill="#2563eb"/>
+            <circle cx="95" cy="107" r="12" fill="#2563eb"/>
+            <circle cx="95" cy="152" r="12" fill="#2563eb"/>
+            <circle cx="95" cy="197" r="12" fill="#2563eb"/>
+            <circle cx="325" cy="62" r="12" fill="#16a34a"/>
+            <circle cx="325" cy="107" r="12" fill="#16a34a"/>
+            <circle cx="325" cy="152" r="12" fill="#16a34a"/>
+            <circle cx="325" cy="197" r="12" fill="#16a34a"/>
+          </g>
+          <line x1="40" y1="244" x2="66" y2="244" stroke="#b8bcc2" stroke-width="2.5" stroke-linecap="round"/>
+          <text x="74" y="249" font-size="13.5" fill="#5b6370">S → D: candidate</text>
+          <line x1="226" y1="244" x2="252" y2="244" stroke="#d32f2f" stroke-width="2.5" stroke-dasharray="6 5"/>
+          <text x="260" y="249" font-size="13.5" fill="#5b6370">same set: blocked</text>
+        </svg>
+        <figcaption>Edges exist only between S and D. Two similar tokens that fall into the same set are never compared in this pass.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="method">
+  <div class="container">
+    <h2>Method</h2>
+    <p class="lead">ReMatch keeps the speed of bipartite matching but spends its budget differently. Rather than rebuilding a topology at every block, it builds a <b>better topology less often</b>.</p>
+
+    <div class="cards">
+      <div class="card">
+        <span class="tag red">Key idea 1</span>
+        <h3>Relaxed bipartite matching</h3>
+        <ol>
+          <li><b>Phase I: initial coarsening.</b> Randomly partition the tokens into S₁ / D₁. Each source token finds its most similar destination (cosine similarity), and the best pairs are merged by averaging. This yields a residual set V′.</li>
+          <li><b>Phase II: orthogonal relaxation.</b> Re-partition V′ with an <b>independent</b> random split S₂ / D₂ and match again, so pairs blocked by the first split can become candidates.</li>
+          <li><b>Composition.</b> Compose(π₁, π₂) maps the second pass back to the original tokens: one cluster map describes the final merge.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <span class="tag blue">Key idea 2</span>
+        <h3>Structural inertia</h3>
+        <p>Nearby transformer blocks prefer almost the same merge topology, so a second pass at every block would be wasted work. ReMatch follows a keyframe schedule with period k:</p>
+        <ul>
+          <li><b>Keyframe block:</b> run the full relaxed matching (Phase I + II) and cache the composed topology T★.</li>
+          <li><b>Inertial block:</b> skip similarity computation, sorting and partitioning, and merge with T★ directly.</li>
+        </ul>
+        <p style="margin-top:10px">The default is <b>M = 2</b> passes and <b>k = 4</b> blocks per topology.</p>
+      </div>
+    </div>
+
+    <figure class="figure-block medium">
+      <a href="static/images/fig1_structural_inertia.png"><img src="static/images/fig1_structural_inertia.png" width="1318" height="703" loading="lazy" alt="Distribution of Pearson correlation between matching matrices across layer intervals on FLUX.1-dev."></a>
+      <figcaption><b>Figure 1.</b> Pearson correlation between the bipartite matching matrices of blocks Δℓ apart on FLUX.1-dev. The median ρ stays above 0.9 for Δℓ ≤ 4, so merge topologies are stable across nearby blocks. This motivates k = 4.</figcaption>
+    </figure>
+
+    <h3 class="subhead">Why it works</h3>
+    <div class="grid-2">
+      <div class="card">
+        <span class="tag red">Candidate recall</span>
+        <p>With M independent random partitions, the expected probability that a desirable pair is exposed as a valid candidate is</p>
+        <p class="formula"><i>R</i><sub><i>M</i></sub> = 1 − 2<sup>−<i>M</i></sup></p>
+        <div class="table-wrap">
+          <table class="tbl">
+            <thead><tr><th>Passes M</th><th>Expected recall</th><th>Max ratio r</th></tr></thead>
+            <tbody>
+              <tr><td>1 (single pass)</td><td>50%</td><td>0.50</td></tr>
+              <tr class="ours"><td class="b">2 (default)</td><td class="b">75%</td><td class="b">0.75</td></tr>
+              <tr><td>3</td><td>87.5%</td><td>0.875</td></tr>
+              <tr><td>4</td><td>93.75%</td><td>0.9375</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note">Recall measures which pairs are <b>reachable</b>: a necessary but not sufficient condition for a good merge. The gain per extra pass shrinks quickly, and M = 2 gives the best speed–fidelity trade-off in practice.</p>
+      </div>
+      <div class="card">
+        <span class="tag blue">Error analysis</span>
+        <p>Reusing a slightly stale topology is far cheaper, in error, than merging the wrong tokens.</p>
+        <p class="order">γ = O(1)</p>
+        <p><b>Topological error.</b> Merging tokens from different objects, such as a “dog” token with a “background” token, replaces both with (x + z)/2, producing structural artifacts and boundary aliasing.</p>
+        <p class="order">ε = O(δ)</p>
+        <p><b>Metric error.</b> A topology computed k blocks earlier is only slightly off, because diffusion features drift little between nearby blocks.</p>
+        <p class="note">ReMatch spends its compute on reducing γ (relaxed matching) and tolerates ε (amortization).</p>
+      </div>
+    </div>
+
+    <details class="algo">
+      <summary>Algorithm 1: Relaxed Bipartite Matching with Structural Inertia</summary>
+      <img src="static/images/algorithm1.png" width="1365" height="1611" loading="lazy" alt="Algorithm 1 from the paper.">
+    </details>
+  </div>
+</section>
+
+<section id="results" class="soft">
+  <div class="container wide">
+    <h2>Quantitative Results</h2>
+    <p class="lead">Latency is measured on a single NVIDIA RTX A6000 and averaged over 100 runs. FLUX.1-dev is evaluated at 1024 × 1024 unless noted.</p>
+
+    <div data-tabs>
+      <div class="tablist" role="tablist" aria-label="Result tables">
+        <button class="tab" role="tab" id="tab-flux" aria-controls="panel-flux" aria-selected="true">FLUX.1-dev</button>
+        <button class="tab" role="tab" id="tab-sd" aria-controls="panel-sd" aria-selected="false" tabindex="-1">Stable Diffusion v1.5</button>
+        <button class="tab" role="tab" id="tab-hr" aria-controls="panel-hr" aria-selected="false" tabindex="-1">High resolution</button>
+        <button class="tab" role="tab" id="tab-pareto" aria-controls="panel-pareto" aria-selected="false" tabindex="-1">Pareto frontier</button>
+      </div>
+
+      <div role="tabpanel" id="panel-flux" aria-labelledby="tab-flux">
+        <figure>
+          <a href="static/images/table1_flux.png"><img src="static/images/table1_flux.png" width="1944" height="806" loading="lazy" alt="Table 1: token reduction methods on FLUX.1-dev."></a>
+          <figcaption><b>Table 1.</b> Token reduction methods on FLUX.1-dev (COCO, ImageNet, Aesthetic-4K). ToMA rows are greyed out as in the paper.</figcaption>
+        </figure>
+        <ul class="panel-notes">
+          <li><b>r = 0.40:</b> ReMatch has the lowest latency (15.08 s, 1.218×) and the best COCO / ImageNet FID (28.77 / 36.50).</li>
+          <li><b>r = 0.74:</b> SiTo’s ImageNet FID rises to 61.61, while ReMatch stays at 45.68.</li>
+          <li><b>Not every metric is best:</b> at r = 0.40, ToMA (139.81) and ToMeSD (140.61) have a lower Aesthetic-4K FID than ReMatch (141.41).</li>
+        </ul>
+      </div>
+
+      <div role="tabpanel" id="panel-sd" aria-labelledby="tab-sd" hidden>
+        <div class="grid-2">
+          <div class="table-wrap">
+            <table class="tbl">
+              <caption>Table 2. With SDPA<span>ImageNet, 512 × 512</span></caption>
+              <thead><tr><th>Config</th><th class="left">Method</th><th>Time (s) ↓</th><th>Speed ↑</th><th>FID ↓</th></tr></thead>
+              <tbody>
+                <tr><td>–</td><td class="left">SDv1.5</td><td>1.757</td><td>–</td><td>29.138</td></tr>
+                <tr class="sep"><td>A</td><td class="left">ToMeSD</td><td>1.594</td><td>1.102×</td><td>29.119</td></tr>
+                <tr><td>A</td><td class="left">SiTo</td><td>1.660</td><td>1.058×</td><td>28.968</td></tr>
+                <tr class="ours"><td class="b">A</td><td class="left b">ReMatch</td><td class="b">1.582</td><td class="b">1.111×</td><td class="b">28.839</td></tr>
+                <tr class="sep"><td>B</td><td class="left">ToMeSD</td><td>1.501</td><td>1.171×</td><td>29.518</td></tr>
+                <tr><td>B</td><td class="left">SiTo</td><td>1.584</td><td>1.109×</td><td>29.119</td></tr>
+                <tr class="ours"><td class="b">B</td><td class="left b">ReMatch</td><td class="b">1.468</td><td class="b">1.197×</td><td class="b">29.002</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="table-wrap">
+            <table class="tbl">
+              <caption>Table 3. Without SDPA<span>ImageNet, 512 × 512</span></caption>
+              <thead><tr><th>Config</th><th class="left">Method</th><th>Time (s) ↓</th><th>Speed ↑</th><th>FID ↓</th></tr></thead>
+              <tbody>
+                <tr><td>–</td><td class="left">SDv1.5</td><td>3.018</td><td>–</td><td>27.888</td></tr>
+                <tr class="sep"><td>A</td><td class="left">ToMeSD</td><td>2.580</td><td>1.170×</td><td>28.057</td></tr>
+                <tr><td>A</td><td class="left">SiTo</td><td>2.732</td><td>1.105×</td><td>27.842</td></tr>
+                <tr class="ours"><td class="b">A</td><td class="left b">ReMatch</td><td class="b">2.511</td><td class="b">1.202×</td><td class="b">27.289</td></tr>
+                <tr class="sep"><td>B</td><td class="left">ToMeSD</td><td>2.144</td><td>1.408×</td><td>28.708</td></tr>
+                <tr><td>B</td><td class="left">SiTo</td><td>2.195</td><td>1.375×</td><td>29.877</td></tr>
+                <tr class="ours"><td class="b">B</td><td class="left b">ReMatch</td><td class="b">2.103</td><td class="b">1.435×</td><td class="b">28.391</td></tr>
+                <tr class="sep"><td>C</td><td class="left">ToMeSD</td><td>2.048</td><td>1.474×</td><td>29.563</td></tr>
+                <tr><td>C</td><td class="left">SiTo</td><td>2.125</td><td>1.420×</td><td>33.153</td></tr>
+                <tr class="ours"><td class="b">C</td><td class="left b">ReMatch</td><td class="b">2.039</td><td class="b">1.480×</td><td class="b">29.549</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <ul class="panel-notes">
+          <li><b>Iso-speed configs</b> compare quality at matched latency. With SDPA, Configs A / B use r = 0.15 / 0.25 / 0.20 and 0.45 / 0.62 / 0.64 for ToMeSD / SiTo / ReMatch. Without SDPA, Configs A / B / C use 0.30 / 0.30 / 0.40, 0.60 / 0.65 / 0.55 and 0.70 / 0.70 / 0.65, in the same order.</li>
+          <li>Without SDPA, ReMatch in Config A is 1.20× faster and has a <b>lower FID than the original model</b> (27.29 vs. 27.89), which the paper reads as a form of structural regularization.</li>
+          <li>SDPA leaves less room for algorithmic speed-ups, but ReMatch still leads in both configurations.</li>
+        </ul>
+      </div>
+
+      <div role="tabpanel" id="panel-hr" aria-labelledby="tab-hr" hidden>
+        <figure>
+          <a href="static/images/table4_high_resolution.png"><img src="static/images/table4_high_resolution.png" width="2026" height="669" loading="lazy" alt="Table 4: high-resolution generation from 2048 squared to 3072 squared."></a>
+          <figcaption><b>Table 4.</b> FLUX.1-dev with DyPE position extrapolation from 2048² to 3072² (DrawBench prompts). Speed is relative to the unaccelerated model at the same resolution.</figcaption>
+        </figure>
+        <ul class="panel-notes">
+          <li>At 3072² and r = 0.7, SiTo breaks down (CLIP 20.17, ImageReward −1.38). ReMatch keeps CLIP at 22.42 and has the highest ImageReward (−0.85).</li>
+          <li>ReMatch is also faster than ToMeSD (1.572× vs. 1.520×). ToMeSD rebuilds its bipartite graph every time, whereas ReMatch amortizes the matching cost over k blocks.</li>
+        </ul>
+      </div>
+
+      <div role="tabpanel" id="panel-pareto" aria-labelledby="tab-pareto" hidden>
+        <figure>
+          <a href="static/images/fig2_pareto_frontier.png"><img src="static/images/fig2_pareto_frontier.png" width="2076" height="522" loading="lazy" alt="Figure 2: fidelity-efficiency Pareto frontier on five benchmarks."></a>
+          <figcaption><b>Figure 2.</b> Speed-up (x-axis) vs. quality (y-axis; the FID axes in (a) and (b) are inverted), so curves closer to the top-right are better. (a) SDv1.5 on ImageNet, 512². (b) FLUX.1-dev on Aesthetic-4K, 1024². (c)–(e) FLUX.1-dev on DrawBench at 2048², 3072 × 2048 and 3072².</figcaption>
+        </figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="qualitative">
+  <div class="container wide">
+    <h2>Qualitative Results</h2>
+    <p class="lead">Fine structures survive token reduction, and a single subject stays single at 3K resolution.</p>
+    <figure>
+      <a href="static/images/fig4_qualitative.jpg"><img src="static/images/fig4_qualitative.jpg" width="2794" height="1137" loading="lazy" alt="Figure 4: visual comparison of FLUX.1-dev, ToMeSD, SiTo and ReMatch on six prompts."></a>
+      <figcaption><b>Figure 4.</b> Visual comparison on FLUX.1-dev. Note the continuous architectural lines of the modern building and the fur texture of the baby fennec.</figcaption>
+    </figure>
+    <div class="grid-2 pair figure-block">
+      <figure>
+        <a href="static/images/fig5_high_resolution.jpg"><img src="static/images/fig5_high_resolution.jpg" width="1390" height="934" loading="lazy" alt="Figure 5: a ballerina generated from 2048 squared to 3072 squared."></a>
+        <figcaption><b>Figure 5.</b> A single ballerina from 2048² to 3072² at r = 0.3. At 3072², ToMeSD and SiTo duplicate the subject or add limbs, while ReMatch keeps one coherent dancer.</figcaption>
+      </figure>
+      <figure>
+        <a href="static/images/fig3_reduction_ratios.jpg"><img src="static/images/fig3_reduction_ratios.jpg" width="1335" height="1387" loading="lazy" alt="Figure 3: ReMatch at reduction ratios from 10 to 70 percent."></a>
+        <figcaption><b>Figure 3.</b> ReMatch at reduction ratios from 10% to 70%, next to the unaccelerated baseline (0%).</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="ablations" class="soft">
+  <div class="container">
+    <h2>Ablations</h2>
+    <p class="lead">Both mechanisms are needed, and each design choice holds up against its alternative.</p>
+
+    <div class="table-wrap">
+      <table class="tbl">
+        <caption>Table 5. Joint ablation of relaxed matching (M) and structural inertia (k)<span>FLUX.1-dev, COCO, r = 0.4. Each cell is time / FID; the highlighted cell is the default.</span></caption>
+        <thead><tr><th>M</th><th>k = 1</th><th>k = 2</th><th>k = 3</th><th>k = 4</th></tr></thead>
+        <tbody>
+          <tr><td class="b">1</td><td>15.64 s / 32.20</td><td>15.39 s / 31.82</td><td>15.12 s / 31.07</td><td>15.12 s / 29.59</td></tr>
+          <tr><td class="b">2</td><td>15.79 s / 28.71</td><td>15.52 s / 28.63</td><td>15.12 s / 28.81</td><td class="hl">15.12 s / 28.77</td></tr>
+          <tr><td class="b">3</td><td>16.12 s / 28.95</td><td>15.71 s / 29.41</td><td>15.53 s / 28.74</td><td>15.31 s / 28.69</td></tr>
+          <tr><td class="b">4</td><td>16.60 s / 28.88</td><td>16.27 s / 28.99</td><td>15.95 s / 29.06</td><td>15.83 s / 28.37</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="takeaway">At k = 4, going from M = 1 to M = 2 keeps the time at 15.12 s while FID drops from 29.59 to 28.77. More passes help little: M = 4 reaches the lowest FID (28.37) but takes 15.83 s.</p>
+
+    <div class="grid-3 figure-block">
+      <div class="table-wrap">
+        <table class="tbl">
+          <caption>Table 6. Second-pass partition<span>FLUX.1-dev, COCO, r = 0.4</span></caption>
+          <thead><tr><th class="left">Strategy</th><th>FID ↓</th></tr></thead>
+          <tbody>
+            <tr><td class="left">Deterministic grid-shift</td><td>29.65</td></tr>
+            <tr><td class="left">Independent random</td><td class="b">28.77</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-wrap">
+        <table class="tbl">
+          <caption>Table 7. With sparse attention<span>FLUX.1-dev, ImageNet</span></caption>
+          <thead><tr><th class="left">Method</th><th>Time (s) ↓</th><th>FID ↓</th></tr></thead>
+          <tbody>
+            <tr><td class="left">Baseline</td><td>18.36</td><td>38.14</td></tr>
+            <tr><td class="left">SpargeAttention</td><td>15.97</td><td>38.34</td></tr>
+            <tr><td class="left">ReMatch (r = 0.4)</td><td>15.08</td><td class="b">36.50</td></tr>
+            <tr><td class="left">ReMatch + Sparge</td><td class="b">14.58</td><td>38.28</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-wrap">
+        <table class="tbl">
+          <caption>Table 8. vs. K-Means clustering<span>FLUX.1-dev, ImageNet, r = 0.6</span></caption>
+          <thead><tr><th class="left">Method</th><th>Time (s) ↓</th><th>FID ↓</th></tr></thead>
+          <tbody>
+            <tr><td class="left">Baseline</td><td>18.36</td><td class="b">38.14</td></tr>
+            <tr><td class="left">K-Means (iter 5)</td><td>13.90</td><td>41.85</td></tr>
+            <tr><td class="left">K-Means (iter 10)</td><td>14.20</td><td>41.76</td></tr>
+            <tr><td class="left">ReMatch</td><td class="b">13.45</td><td class="b">38.71</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <p class="takeaway">Independent random re-partitioning beats a deterministic grid shift. Token merging and sparse attention (SpargeAttention, top-k 0.5) are complementary in speed. In this setting, ReMatch is faster and better in FID than K-Means.</p>
+  </div>
+</section>
+
+<section id="get-started">
+  <div class="container">
+    <h2>Get Started</h2>
+    <p class="lead">One call patches a Diffusers pipeline in place. Model weights are never touched.</p>
+    <div class="steps">
+      <div>
+        <h3>Install</h3>
+        <div class="code">
+          <button class="copy" data-copy="code-install">Copy</button>
+<pre id="code-install">git clone https://github.com/jerrymaxxx8/ReMatch.git
+cd ReMatch
+conda env create -f environment.yml
+conda activate rematch
+pip install -e .</pre>
+        </div>
+        <p>FLUX.1-dev is a gated model on Hugging Face: accept its license on the <a href="https://huggingface.co/black-forest-labs/FLUX.1-dev">model page</a>, then run <code>hf auth login</code> once.</p>
+        <p>The <a href="https://github.com/jerrymaxxx8/ReMatch#readme">README</a> covers the full API, Stable Diffusion v1.5 and the COCO benchmark.</p>
+      </div>
+      <div>
+        <h3>Quick start</h3>
+        <div class="code">
+          <button class="copy" data-copy="code-quick">Copy</button>
+<pre id="code-quick">import torch
+from diffusers import FluxPipeline
+import rematch
+
+pipe = FluxPipeline.from_pretrained(
+    "black-forest-labs/FLUX.1-dev",
+    torch_dtype=torch.bfloat16).to("cuda")
+rematch.apply_patch(pipe, ratio=0.4)  <span class="cm"># M = 2, k = 4</span>
+
+image = pipe("A corgi wearing sunglasses on a beach.",
+             height=1024, width=1024,
+             num_inference_steps=20,
+             guidance_scale=3.5).images[0]
+rematch.remove_patch(pipe)</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="bibtex" class="soft">
+  <div class="container">
+    <h2>BibTeX</h2>
+    <div class="code bib">
+      <button class="copy" data-copy="code-bibtex">Copy</button>
+<pre id="code-bibtex">@inproceedings{zhou2026rematch,
+  title     = {Relaxed Bipartite Matching with Structural Inertia for Efficient Diffusion},
+  author    = {Zhou, Qing and Gong, Xiyao and Wu, Weiming and Jia, Yuyu and Gao, Junyu and Wang, Qi},
+  booktitle = {Proceedings of the 32nd ACM SIGKDD Conference on Knowledge Discovery and Data Mining V.2},
+  series    = {KDD '26},
+  year      = {2026},
+  location  = {Jeju Island, Republic of Korea},
+  publisher = {Association for Computing Machinery},
+  address   = {New York, NY, USA},
+  doi       = {10.1145/3770855.3817743}
+}</pre>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="container">
+    <p>Code released under the <a href="https://github.com/jerrymaxxx8/ReMatch/blob/main/LICENSE">MIT License</a>. Figures and tables are reproduced from the paper (CC BY 4.0).</p>
+    <p>ReMatch builds on <a href="https://github.com/facebookresearch/ToMe">ToMe</a> and <a href="https://github.com/dbolya/tomesd">ToMeSD</a>, and is implemented with <a href="https://github.com/huggingface/diffusers">Diffusers</a>.</p>
+  </div>
+</footer>
+
+<script src="static/js/main.js"></script>
+</body>
+</html>
