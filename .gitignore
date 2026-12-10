@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+build/
+dist/
+
+# Environments
+.venv/
+venv/
+env/
+.conda/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Model caches, datasets and generated outputs
+cache/
+coco/
+outputs/
+*.ckpt
+*.safetensors
+*.pt
+*.pth
+rematch_*.png
+*.log
